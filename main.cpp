@@ -1,8 +1,27 @@
 #include <opencv2/opencv.hpp>
 #include <iostream>
+#include <vector>
+#include <numeric>
 
 using namespace std;
 using namespace cv;
+
+class DistanceSmoother {
+private:
+    vector<double> history;
+    size_t maxSize;
+public:
+    DistanceSmoother(size_t size = 10) : maxSize(size) {}
+    
+    double addAndSmooth(double val) {
+        history.push_back(val);
+        if (history.size() > maxSize) {
+            history.erase(history.begin());
+        }
+        double sum = accumulate(history.begin(), history.end(), 0.0);
+        return sum / history.size();
+    }
+};
 
 int main() {
     VideoCapture cap(0);
@@ -11,21 +30,24 @@ int main() {
         return -1;
     }
 
+    cap.set(CAP_PROP_FRAME_WIDTH, 1280);
+    cap.set(CAP_PROP_FRAME_HEIGHT, 720);
+
     CascadeClassifier faceCascade;
-    
     if (!faceCascade.load("/opt/homebrew/share/opencv4/haarcascades/haarcascade_frontalface_default.xml")) {
         if (!faceCascade.load("haarcascade_frontalface_default.xml")) {
             cout << "Error: Could not load haarcascade_frontalface_default.xml!" << endl;
-            cout << "Please download it or ensure the path is correct." << endl;
             return -1;
         }
     }
 
-    const double KNOWN_FACE_WIDTH = 14.5;    
-    const double FOCAL_LENGTH_FACTOR = 558.6; 
+    const double KNOWN_FACE_WIDTH = 15.0;    
+    
+    const double FOCAL_LENGTH_FACTOR = 950.0; 
 
+    DistanceSmoother smoother(12); 
     Mat frame, gray;
-    cout << "Face Tracking & Distance Estimation Active!" << endl;
+    cout << "Robust Face Tracking & Distance Estimation Active (Target: Up to 3 Meters)!" << endl;
 
     while (true) {
         cap >> frame;
@@ -35,26 +57,28 @@ int main() {
         equalizeHist(gray, gray);
 
         vector<Rect> faces;
-        faceCascade.detectMultiScale(gray, faces, 1.1, 5, 0, Size(30, 30));
+        faceCascade.detectMultiScale(gray, faces, 1.05, 4, 0, Size(25, 25));
 
         for (size_t i = 0; i < faces.size(); i++) {
-            rectangle(frame, faces[i], Scalar(0, 255, 0), 3);
-            int pixelWidth = faces[i].width;
-            double distanceCm = (KNOWN_FACE_WIDTH * FOCAL_LENGTH_FACTOR) / pixelWidth;
-
-            string distanceText = "Dist: " + to_string(int(distanceCm)) + " cm";
+            rectangle(frame, faces[i], Scalar(0, 255, 0), 2);
             
+            int pixelWidth = faces[i].width;
+            double rawDistanceCm = (KNOWN_FACE_WIDTH * FOCAL_LENGTH_FACTOR) / pixelWidth;
+            
+            double smoothedDistanceCm = smoother.addAndSmooth(rawDistanceCm);
+            double distanceMeters = smoothedDistanceCm / 100.0;
+
+            string distanceText = format("Dist: %.2f m", distanceMeters);
             putText(frame, distanceText, Point(faces[i].x, faces[i].y - 10),
                     FONT_HERSHEY_SIMPLEX, 0.6, Scalar(0, 255, 0), 2);
         }
 
-        imshow("Strict Face Tracking & Distance", frame);
+        imshow("Robust Face Tracking & Distance", frame);
 
         char key = (char)waitKey(30);
         if (key == 'q' || key == 27) {
             break;
         }
     }
-
     return 0;
 }
