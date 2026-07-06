@@ -1,291 +1,91 @@
-// #include <opencv2/opencv.hpp>
-// #include <iostream>
-// #include <vector>
-// #include <numeric>
-// #include <chrono>
-
-// using namespace cv;
-// using namespace std;
-
-// class DistanceSmoother
-// {
-// private:
-//     vector<double> history;
-//     size_t maxSize;
-
-// public:
-//     DistanceSmoother(size_t size = 10)
-//         : maxSize(size)
-//     {
-//     }
-
-//     double add(double value)
-//     {
-//         history.push_back(value);
-
-//         if(history.size() > maxSize)
-//             history.erase(history.begin());
-
-//         double sum = accumulate(history.begin(),
-//                                 history.end(),
-//                                 0.0);
-
-//         return sum / history.size();
-//     }
-// };
-
-// int main()
-// {
-
-//     TickMeter processingTimer;
-//     //---------------------------------------
-//     // RTSP URL
-//     //---------------------------------------
-
-//     string rtspUrl =
-//         "rtsp://192.168.144.25:8554/main.264";
-
-//     VideoCapture cap(rtspUrl, CAP_FFMPEG);
-
-//     if(!cap.isOpened())
-//     {
-//         cout<<"Unable to open RTSP stream"<<endl;
-//         return -1;
-//     }
-
-//     cout<<"RTSP connected"<<endl;
-
-//     cap.set(CAP_PROP_BUFFERSIZE, 1);
-// cap.set(CAP_PROP_OPEN_TIMEOUT_MSEC, 3000);
-// cap.set(CAP_PROP_READ_TIMEOUT_MSEC, 3000);
-
-//     //---------------------------------------
-//     // Keep latency low
-//     //---------------------------------------
-
-//     // cap.set(CAP_PROP_BUFFERSIZE,1);
-
-//     //---------------------------------------
-//     // Face detector
-//     //---------------------------------------
-
-//     CascadeClassifier faceCascade;
-
-//     if(!faceCascade.load("../../data/haarcascade_frontalface_default.xml"))
-//     {
-//         cout<<"Cannot load Haar Cascade"<<endl;
-//         return -1;
-//     }
-
-//     //---------------------------------------
-//     // Camera parameters
-//     //---------------------------------------
-
-//     const double FACE_WIDTH_CM = 15.0;
-//     const double FOCAL_LENGTH = 950.0;
-
-//     //---------------------------------------
-
-//     DistanceSmoother smoother(10);
-
-//     Mat frame;
-//     Mat smallFrame;
-//     Mat gray;
-
-//     // TickMeter fpsTimer;
-
-//     int processedFrames=0;
-
-//     double fps=0.0;
-
-//     cout<<"System Ready"<<endl;
-
-//         int frameCounter = 0;
-
-//     while (true)
-//     {
-//         // fpsTimer.start();
-//         // processingTimer.start();
-
-//         // Drop one buffered frame to reduce latency
-//         if (!cap.read(frame))
-// {
-//     cout << "Frame read failed. Reconnecting..." << endl;
-
-//     cap.release();
-
-//     while (!cap.open(rtspUrl, CAP_FFMPEG))
-//     {
-//         cout << "Reconnect failed. Retrying..." << endl;
-//         waitKey(1000);
-//     }
-
-//     cout << "Reconnected." << endl;
-//     continue;
-// }
-    
-
-//         if (frame.empty())
-//             continue;
-
-//         // imshow("Robust Face Tracking & Distance", frame);
-
-// // char key = (char)waitKey(1);
-
-// // if(key == 27 || key == 'q')
-// //     break;
-
-//         frameCounter++;
-
-// const int SKIP = 2;      // Process every 2nd frame
-
-// // frameCounter++;
-
-// if(frameCounter % SKIP != 0)
-// {
-//     continue;
-// }
-
-// processingTimer.start();
-
-
-//         //--------------------------------------------------
-//         // Resize for faster detection
-//         //--------------------------------------------------
-
-//         resize(frame,
-//        smallFrame,
-//        Size(),
-//        0.35,
-//        0.35,
-//        INTER_LINEAR);
-
-//         cvtColor(smallFrame, gray, COLOR_BGR2GRAY);
-            
-//         // equalizeHist(gray, gray);
-
-//         //--------------------------------------------------
-//         // Face Detection
-//         //--------------------------------------------------
-
-//         vector<Rect> faces;
-
-//       faceCascade.detectMultiScale(
-//     gray,
-//     faces,
-//     1.30,
-//     5,
-//     CASCADE_SCALE_IMAGE,
-//     Size(80,80));
-
-//         //--------------------------------------------------
-//         // Draw detections
-//         //--------------------------------------------------
-
-//         for (const Rect& r : faces)
-//         {
-//             Rect face(
-//                 r.x * 2,
-//                 r.y * 2,
-//                 r.width * 2,
-//                 r.height * 2);
-
-//             rectangle(frame,
-//                       face,
-//                       Scalar(0,255,0),
-//                       2);
-
-//             // double distanceCm =
-//             //     (FACE_WIDTH_CM * FOCAL_LENGTH) /
-//             //     face.width;
-
-//             // distanceCm = smoother.add(distanceCm);
-
-//             // string txt =
-//             //     format("%.2f m", distanceCm/100.0);
-
-//             // putText(frame,
-//             //         txt,
-//             //         Point(face.x,
-//             //               face.y-10),
-//             //         FONT_HERSHEY_SIMPLEX,
-//             //         0.7,
-//             //         Scalar(0,255,0),
-//             //         2);
-//         }
-
-//         //--------------------------------------------------
-//         // FPS
-//         //--------------------------------------------------
-
-//        processingTimer.stop();
-
-// double timeMs = processingTimer.getTimeMilli();
-
-// processingTimer.reset();
-
-//         if(timeMs > 0)
-//             fps = 1000.0 / timeMs;
-
-//         // putText(frame,
-//         //         format("FPS : %.1f",fps),
-//         //         Point(20,35),
-//         //         FONT_HERSHEY_SIMPLEX,
-//         //         0.8,
-//         //         Scalar(0,255,255),
-//         //         2);
-
-//         imshow("Robust Face Tracking & Distance", frame);
-
-//         char key = (char)waitKey(1);
-
-//         if(key==27 || key=='q')
-//             break;
-//     }
-
-//     cap.release();
-
-//     destroyAllWindows();
-
-//     return 0;
-// }
-
-
-
+// ThreadedRTSPFaceDetection.cpp
 #include <opencv2/opencv.hpp>
+#include <thread>
+#include <mutex>
+#include <atomic>
+#include <vector>
+#include <numeric>
 #include <iostream>
 
-int main()
-{
-    std::string rtsp =
-        "rtsp://192.168.144.25:8554/main.264";
+using namespace cv;
+using namespace std;
 
-    cv::VideoCapture cap(rtsp);
-
-    if (!cap.isOpened())
-    {
-        std::cout << "Failed to open RTSP stream" << std::endl;
-        return -1;
+class DistanceSmoother{
+    vector<double> h; size_t m;
+public:
+    DistanceSmoother(size_t s=20):m(s){}
+    double add(double v){
+        h.push_back(v);
+        if(h.size()>m) h.erase(h.begin());
+        double sum=accumulate(h.begin(),h.end(),0.0);
+        return sum/h.size();
     }
+};
 
-    cv::Mat frame;
+static mutex capMutex,dispMutex;
+static Mat latestFrame,displayFrame;
+static atomic<bool> running(true);
+static const string rtspUrl="rtsp://localhost:9555/try";
 
-    while (true)
-    {
-        if (!cap.read(frame))
-        {
-            std::cout << "Frame not received" << std::endl;
-            break;
+void CaptureThread(){
+    VideoCapture cap;
+    while(running){
+        if(!cap.isOpened()){
+            if(!cap.open(rtspUrl,CAP_FFMPEG)){ waitKey(1000); continue; }
+            cap.set(CAP_PROP_BUFFERSIZE,1);
         }
-
-        cv::imshow("RTSP", frame);
-
-        if (cv::waitKey(1) == 27)   // ESC
-            break;
+        Mat f;
+        if(!cap.read(f)){ cap.release(); continue; }
+        lock_guard<mutex> lk(capMutex);
+        latestFrame=f.clone();
     }
+}
 
-    cap.release();
-    cv::destroyAllWindows();
+void DetectionThread(){
+    CascadeClassifier cc;
+    if(!cc.load("../../data/haarcascade_frontalface_default.xml")){ running=false; return; }
+    DistanceSmoother sm(20);
+    while(running){
+        Mat f;
+        {
+            lock_guard<mutex> lk(capMutex);
+            if(latestFrame.empty()) continue;
+            f=latestFrame.clone();
+        }
+        Mat s,g;
+        resize(f,s,Size(),0.5,0.5);
+        cvtColor(s,g,COLOR_BGR2GRAY);
+        equalizeHist(g,g);
+        vector<Rect> faces;
+        cc.detectMultiScale(g,faces,1.1,4,CASCADE_SCALE_IMAGE,Size(50,50));
+        for(size_t i=0;i<faces.size();++i){
+            Rect r(faces[i].x*2,faces[i].y*2,faces[i].width*2,faces[i].height*2);
+            rectangle(f,r,Scalar(0,255,0),2);
+            double d=sm.add((15.0*950.0)/r.width);
+            putText(f,format("%.2f m",d/100.0),Point(r.x,r.y-10),FONT_HERSHEY_SIMPLEX,0.7,Scalar(0,255,0),2);
+        }
+        lock_guard<mutex> lk2(dispMutex);
+        displayFrame=f.clone();
+    }
+}
 
+void DisplayThread(){
+    while(running){
+        Mat f;
+        {
+            lock_guard<mutex> lk(dispMutex);
+            if(displayFrame.empty()) continue;
+            f=displayFrame.clone();
+        }
+        imshow("Threaded RTSP Face Detection",f);
+        char k=(char)waitKey(1);
+        if(k==27||k=='q') running=false;
+    }
+}
+
+int main(){
+    thread t1(CaptureThread),t2(DetectionThread),t3(DisplayThread);
+    t1.join(); t2.join(); t3.join();
+    destroyAllWindows();
     return 0;
-}   
+}
