@@ -1,0 +1,184 @@
+// if it is drone camera, (rtspUrl: rtsp://localhost:9555/try, rtsp://192.168.144.25:8554/main.264), take caliberations as :
+//  const float KNOWN_HEIGHT = 175.0f; 
+// const float FOCAL_LENGTH = 650.0f;
+
+// empirical distance estimation : 
+// estimated distance = ((KNOWN_WIDTH/ KNOWN_HEIGHT) * FOCAL_LENGTH) / PIXELS_CAPTURED
+
+#include <iostream>
+#include <thread>
+#include <mutex>
+#include <chrono>
+#include <vector>
+#include <opencv2/opencv.hpp>
+#include <opencv2/dnn.hpp>
+
+using namespace std;
+using namespace cv;
+using namespace cv::dnn;
+
+bool running = true;
+mutex capMutex;
+Mat latestFrame;
+const string rtspUrl = "rtsp://localhost:9555/try";
+
+const string modelPath = "C:\\Users\\HP\\Desktop\\opencv\\yolo\\yolov8n.onnx";
+const float CONFIDENCE_THRESHOLD = 0.40f;
+const float SCORE_THRESHOLD = 0.40f;
+const float NMS_THRESHOLD = 0.45f;
+
+// const float KNOWN_WIDTH = 16.0f;  
+// const float FOCAL_LENGTH = 700.0f;
+// const float KNOWN_HEIGHT = 22.0f;
+// const float FOCAL_LENGTH = 800.0f;
+const float KNOWN_HEIGHT = 175.0f; 
+const float FOCAL_LENGTH = 650.0f;
+
+void CaptureThread() {
+    VideoCapture cap;
+    cout << "[Capture] Thread started. Connecting to OBS RTSP stream..." << endl;
+    
+    while (running) {
+        if (!cap.isOpened()) {
+#ifdef _WIN32
+            _putenv_s("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;udp|fflags;nobuffer|flags;low_delay");
+#else
+            setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;udp|fflags;nobuffer|flags;low_delay", 1);
+#endif
+
+            if (!cap.open(rtspUrl, CAP_FFMPEG)) { 
+                cout << "[Capture ERROR] Cannot connect to OBS stream. Retrying..." << endl;
+                this_thread::sleep_for(chrono::milliseconds(1000));
+                continue; 
+            }
+            cout << "[Capture SUCCESS] Connected to OBS RTSP Stream!" << endl;
+            cap.set(CAP_PROP_BUFFERSIZE, 1); 
+        }
+        
+        Mat f;
+        if (!cap.read(f)) { 
+            cout << "[Capture ERROR] Stream active, but dropped a frame canvas." << endl;
+            cap.release(); 
+            continue; 
+        }
+        
+        lock_guard<mutex> lk(capMutex);
+        swap(latestFrame, f); 
+    }
+}
+
+int main() {
+    cout << "[YOLO] Loading model from: " << modelPath << " ..." << endl;
+    Net net = readNetFromONNX(modelPath);
+    
+    net.setPreferableBackend(DNN_BACKEND_OPENCV);
+    net.setPreferableTarget(DNN_TARGET_CPU); 
+    cout << "[YOLO] Model loaded successfully." << endl;
+
+    thread t(CaptureThread);
+
+    destroyAllWindows();
+    const string windowName = "Threaded Webcam YOLOv8 Detection & Distance";
+    namedWindow(windowName, WINDOW_AUTOSIZE);
+
+    cout << "[UI] Main window instantiated. Starting processing loop..." << endl;
+
+    while (running) {
+        Mat localFrame;
+        {
+            lock_guard<mutex> lk(capMutex);
+            if (!latestFrame.empty()) {
+                localFrame = latestFrame.clone();
+            }
+        }
+
+        if (!localFrame.empty()) {
+            Mat blob;
+            dnn::blobFromImage(localFrame, blob, 1.0 / 255.0, Size(640, 640), Scalar(), true, false);
+            net.setInput(blob);
+
+            vector<Mat> outputs;
+            net.forward(outputs, net.getUnconnectedOutLayersNames());
+
+            Mat output = outputs[0];
+            if (output.dims == 3) {
+                output = output.reshape(1, output.size[1]); 
+            }
+            transpose(output, output); 
+
+            vector<Rect> boxes;
+            vector<float> confidences;
+            vector<int> classIds;
+
+            float x_factor = (float)localFrame.cols / 640.0f;
+            float y_factor = (float)localFrame.rows / 640.0f;
+
+            for (int i = 0; i < output.rows; ++i) {
+                float confidence = output.at<float>(i, 4); 
+                
+                Mat scores = output.row(i).colRange(4, output.cols);
+                Point classIdPoint;
+                double maxClassScore;
+                minMaxLoc(scores, 0, &maxClassScore, 0, &classIdPoint);
+
+                if (maxClassScore > CONFIDENCE_THRESHOLD) {
+                    if (classIdPoint.x == 0) {
+                        float cx = output.at<float>(i, 0);
+                        float cy = output.at<float>(i, 1);
+                        float w = output.at<float>(i, 2);
+                        float h = output.at<float>(i, 3);
+
+                        int left = static_cast<int>((cx - 0.5 * w) * x_factor);
+                        int top = static_cast<int>((cy - 0.5 * h) * y_factor);
+                        int width = static_cast<int>(w * x_factor);
+                        int height = static_cast<int>(h * y_factor);
+
+                        boxes.push_back(Rect(left, top, width, height));
+                        confidences.push_back((float)maxClassScore);
+                        classIds.push_back(classIdPoint.x);
+                    }
+                }
+            }
+
+            vector<int> indices;
+            NMSBoxes(boxes, confidences, SCORE_THRESHOLD, NMS_THRESHOLD, indices);
+
+            for (int idx : indices) {
+                Rect box = boxes[idx];
+                
+                box.x = max(0, box.x);
+                box.y = max(0, box.y);
+                box.width = min(box.width, localFrame.cols - box.x);
+                box.height = min(box.height, localFrame.rows - box.y);
+
+                float distance = (KNOWN_HEIGHT * FOCAL_LENGTH) / box.height;
+
+                rectangle(localFrame, box, Scalar(0, 255, 0), 2);
+
+                string label = "Face: Dist: " + format("%.1f", distance) + " cm";
+                
+                int baseLine;
+                Size labelSize = getTextSize(label, FONT_HERSHEY_SIMPLEX, 0.5, 1, &baseLine);
+                int top = max(box.y, labelSize.height);
+                
+                rectangle(localFrame, Point(box.x, top - labelSize.height), 
+                          Point(box.x + labelSize.width, top + baseLine), Scalar(0, 255, 0), FILLED);
+                putText(localFrame, label, Point(box.x, top), FONT_HERSHEY_SIMPLEX, 0.5, Scalar(0, 0, 0), 1);
+            }
+
+            imshow(windowName, localFrame);
+        }
+
+        char key = (char)waitKey(1);
+        if (key == 'q' || key == 27) {
+            running = false;
+        }
+    }
+
+    cout << "[System] Shutting down execution engines safely..." << endl;
+    if (t.joinable()) {
+        t.join();
+    }
+    destroyAllWindows();
+    return 0;
+}
